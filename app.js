@@ -4291,6 +4291,12 @@ function TabAkun({ beriTahu }) {
   );
 }
 
+/* Tab yang boleh dilihat Manajer Diklat. SATU daftar untuk tombol tabnya
+   sekaligus untuk penormal di bawah. 28 Nov 2026 keduanya pernah ditulis
+   terpisah: tab Kuitansi sudah ditambahkan ke tombolnya, tapi penormalnya
+   masih memakai daftar lama, jadi tabnya muncul lalu langsung dilempar
+   balik ke Pendaftar. Jangan pernah menyalin daftar ini ke tempat lain. */
+const TAB_DIKLAT = [["pendaftar", "Pendaftar"], ["jadwal", "Jadwal"], ["kerjasama", "Kerja Sama"], ["prospek", "Pelihat Harga"], ["kuitansi", "Kuitansi"], ["linkkelas", "Link Kelas"]];
 function BackOffice({
   beriTahu
 }) {
@@ -4448,7 +4454,7 @@ function BackOffice({
     return () => { batal = true; };
   }, [sesi, perluKode]);
   useEffect(() => {
-    if (peran === "diklat" && ["pendaftar", "jadwal", "kerjasama", "prospek", "linkkelas"].indexOf(tab) < 0) setTab("pendaftar");
+    if (peran === "diklat" && TAB_DIKLAT.every(x => x[0] !== tab)) setTab("pendaftar");
   }, [peran, tab]);
   async function login() {
     setErr("");
@@ -4653,7 +4659,7 @@ function BackOffice({
   }, "Keluar")), /*#__PURE__*/React.createElement("div", {
     className: "dm-subtab"
   }, (peran === "diklat"
-      ? [["pendaftar", "Pendaftar"], ["jadwal", "Jadwal"], ["kerjasama", "Kerja Sama"], ["prospek", "Pelihat Harga"], ["kuitansi", "Kuitansi"], ["linkkelas", "Link Kelas"]]
+      ? TAB_DIKLAT
       : [["pendaftar", "Pendaftar"], ["jadwal", "Jadwal"], ["voucher", "Member"], ["testimoni", "Testimoni"], ["kerjasama", "Kerja Sama"], ["prospek", "Pelihat Harga"], ["karir", "Karir"], ["fasilitas", "Fasilitas"], ["invoice", "Invoice"], ["kuitansi", "Kuitansi"], ["linkkelas", "Link Kelas"], ["akun", "Akun Pengguna"], ["setelan", "Pengaturan"], ["keamanan", "Keamanan"]]).map(([k, l]) => /*#__PURE__*/React.createElement("button", {
     key: k,
     className: tab === k ? "dm-tab dm-tab-on" : "dm-tab",

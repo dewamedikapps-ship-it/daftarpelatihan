@@ -40,15 +40,14 @@ function cek(nama, syarat, rinci) {
   gagal++; console.log("  GAGAL  " + nama + (rinci ? "  -> " + rinci : ""));
 }
 
-/* --- Ambil daftar tab untuk peran diklat, apa adanya dari app.js --- */
-const PENANDA = '(peran === "diklat"\n      ? [';
+/* --- Ambil daftar tab untuk peran diklat dari satu sumbernya --- */
+const PENANDA = "const TAB_DIKLAT = [";
 const i = src.indexOf(PENANDA);
 if (i < 0) {
-  console.error("Penanda daftar tab tidak ketemu di app.js. Perbarui PENANDA di cek-peran.js.");
+  console.error("const TAB_DIKLAT tidak ketemu di app.js. Perbarui PENANDA di cek-peran.js.");
   process.exit(2);
 }
-const akhir = src.indexOf("]\n", i + PENANDA.length);
-const barisDiklat = src.slice(i + PENANDA.length - 1, akhir + 1);
+const barisDiklat = src.slice(i, src.indexOf("];", i) + 2);
 const tabDiklat = (barisDiklat.match(/\["([a-z]+)",/g) || []).map(x => x.slice(2, -2));
 
 console.log("Peran Manajer Diklat:");
@@ -85,6 +84,31 @@ PEMILIK_SAJA.forEach(t => {
   cek("Tab milik Pemilik tetap berpenjaga saat dirender: " + t, dijaga(t),
     "tidak ada penjaga peran !== diklat");
 });
+
+/* Satu sumber kebenaran. 28 Nov 2026 daftar tab Manajer Diklat ternyata
+   ditulis di dua tempat: tombol tabnya, dan useEffect penormal yang memaksa
+   setTab("pendaftar"). Tab Kuitansi ditambahkan ke tombolnya saja, jadi
+   tabnya muncul lalu langsung dilempar balik ke Pendaftar - tanpa pesan apa
+   pun, sehingga sulit ditebak dari gejalanya. Sejak itu keduanya WAJIB
+   memakai TAB_DIKLAT, dan tidak boleh ada salinan daftar di tempat lain. */
+cek("Tombol tab memakai TAB_DIKLAT, bukan salinan daftar",
+  src.indexOf('(peran === "diklat"\n      ? TAB_DIKLAT') > -1,
+  "daftar tab ditulis ulang di tempat lain");
+
+const iNorm = src.indexOf('setTab("pendaftar")');
+cek("Penormal tab memakai TAB_DIKLAT, bukan salinan daftar",
+  iNorm > -1 && src.slice(Math.max(0, iNorm - 200), iNorm).indexOf("TAB_DIKLAT") > -1,
+  iNorm < 0 ? "penormal tidak ketemu" : "penormal masih memakai daftar sendiri");
+
+/* Jaring terakhir: tidak boleh ada daftar id tab polos di mana pun. Daftar
+   lama berbentuk ["pendaftar", "jadwal", ...] tanpa label - bentuk itulah
+   yang dulu dipakai penormal dan luput ikut diubah. Daftar berlabel milik
+   Pemilik tidak kena, karena antar-idnya selalu ada labelnya. */
+const polos = (src.match(/"pendaftar",\s*"jadwal"/g) || []).length;
+cek("Tidak ada daftar id tab yang disalin tanpa label", polos === 0,
+  polos + " daftar polos ditemukan");
+cek("TAB_DIKLAT hanya didefinisikan sekali",
+  (src.match(/const TAB_DIKLAT = \[/g) || []).length === 1);
 
 /* --- Tombol Hapus kuitansi --- */
 const ik = src.indexOf("function TabKuitansi");

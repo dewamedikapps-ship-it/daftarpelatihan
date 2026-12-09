@@ -838,6 +838,24 @@ function kotaSaring(k) {
   const t = kotaKelas(k).replace(/^(kota|kabupaten|kab\.?)\s+/i, "").trim();
   return t ? t.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()) : "";
 }
+/* Jam dorongan terakhir dari DCC: nilai `diperbarui` terbesar di
+   pemateri_dcc. Beda dari jam "diambil" pada tombol Muat ulang — yang itu
+   kapan portal membaca tabelnya, yang ini kapan DCC terakhir mengisinya.
+   KAK yang dibuat sesudah jam ini memang belum terkirim, bukan hilang.
+   9 Des 2026: ACLS TNG dibuat 19.48 lalu dicari 19.58 dan tidak ketemu,
+   padahal dorongan terakhir jatuh sebelum itu. */
+function jamDorongKak(daftar) {
+  let t = 0;
+  (daftar || []).forEach(p => {
+    const v = p && p.diperbarui ? Date.parse(p.diperbarui) : 0;
+    if (v && v > t) t = v;
+  });
+  if (!t) return "";
+  try {
+    return new Date(t).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  } catch (e) { return ""; }
+}
+
 function kotaKelas(k) {
   if (!k) return "";
   if (k.kota && String(k.kota).trim()) return String(k.kota).trim();
@@ -6221,7 +6239,7 @@ function TabJadwal({
      jadwalnya sendiri harus tetap tampil walau tabel DCC tidak terbaca. */
   async function muatKak() {
     try {
-      const d = await SB.from("pemateri_dcc").select("dcc_event_id,jenis,mulai,kota,judul,trainer");
+      const d = await SB.from("pemateri_dcc").select("dcc_event_id,jenis,mulai,kota,judul,trainer,diperbarui");
       setKakDcc(d && !d.error && Array.isArray(d.data) ? d.data : []);
     } catch (e) { setKakDcc([]); }
     try {
@@ -6330,6 +6348,7 @@ function TabJadwal({
       React.createElement("span", { className: "dm-hint", style: { margin: 0 } },
         kakJam
           ? "Daftar KAK dari DCC terakhir diambil " + jamKak() + ". Habis membuat KAK baru di DCC, klik tombol ini \u2014 tidak perlu memuat ulang halaman."
+            + (jamDorongKak(kakDcc) ? " DCC terakhir mengirim data " + jamDorongKak(kakDcc) + "; KAK yang dibuat sesudah jam itu belum ikut terkirim." : "")
           : "Daftar KAK dari DCC diambil saat halaman ini dibuka."));
   }
   function ringkasKakBulan() {
@@ -11258,7 +11277,9 @@ function TabLinkKelas({ beriTahu }) {
                 React.createElement("p", { className: "dm-hint", style: { margin: 0, flex: "1 1 240px", minWidth: 200 } },
                   daftar.length
                     ? "Hanya KAK yang tanggalnya belum lewat yang ditawarkan. Pakai ini bila tanggal di portal dan di DCC berbeda, atau ada beberapa KAK sejenis di tanggal yang sama. Pilihannya tersimpan, dan namanya tetap ikut berubah bila penugasan di DCC diubah."
-                    : "Belum ada KAK mendatang di DCC yang bisa dipilih untuk kelas ini. Baru membuatnya di DCC? Klik Muat ulang KAK dulu. Kalau tetap kosong, KAK-nya memang belum ada di DCC."));
+                      + (jamDorongKak(pemateri) ? " DCC terakhir mengirim data " + jamDorongKak(pemateri) + "; KAK yang dibuat sesudah jam itu belum ikut terkirim." : "")
+                    : "Belum ada KAK mendatang di DCC yang bisa dipilih untuk kelas ini."
+                      + (jamDorongKak(pemateri) ? " DCC terakhir mengirim data " + jamDorongKak(pemateri) + ". KAK yang dibuat sesudah jam itu belum ikut terkirim \u2014 tunggu dorongan berikutnya lalu klik Muat ulang KAK." : " Baru membuatnya di DCC? Klik Muat ulang KAK dulu.")));
             })(),
             (() => {
               const up = pemUpload[k.id];

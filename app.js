@@ -5066,12 +5066,13 @@ function TabPendaftar({
     }) => setSetelan(data));
   }, []);
   const [baris, setBaris] = useState(null);
-  const [filter, setFilter] = useState("aktif");
+  const [filter, setFilter] = useState("semua");
   const [cari, setCari] = useState("");
   /* Pilihan kelas: "" = semua, "kota:<nama>" = semua kelas di kota itu,
      "id:<uuid>" = satu kelas. Tabel, angka ringkasan, dan unduhan Excel
      ikut pilihan ini. */
   const [fKelas, setFKelas] = useState("");
+  const [tampilArsip, setTampilArsip] = useState(false);
   /* Saring jenis pembayaran: "" semua, "penuh", "booking" (semua DP),
      "sisa" (DP yang belum lunas). */
   const [fBayar, setFBayar] = useState("");
@@ -5348,8 +5349,30 @@ function TabPendaftar({
     if (!m.has(k.id)) m.set(k.id, { k, n: 0 });
     if (!mati(r)) m.get(k.id).n++;
   });
-  const grupKota = [...petaKelas.entries()].sort((a, b) => a[0] === "Lainnya" ? 1 : b[0] === "Lainnya" ? -1 : a[0].localeCompare(b[0], "id"))
+  const grupKotaSemua = [...petaKelas.entries()].sort((a, b) => a[0] === "Lainnya" ? 1 : b[0] === "Lainnya" ? -1 : a[0].localeCompare(b[0], "id"))
     .map(([kota, m]) => [kota, [...m.values()].sort((a, b) => String(b.k.tanggal_mulai || "").localeCompare(String(a.k.tanggal_mulai || "")))]);
+  /* Kelas yang selesainya sudah lewat bulan berjalan otomatis turun ke
+     arsip, supaya pilihan di atas tabel hanya memuat bulan ini dan yang
+     akan datang. Tidak ada data yang hilang: satu baris di bawah daftar
+     membuka kembali seluruh kelas lama, dan kelas yang sedang dipilih
+     selalu ikut tampil walau sudah masuk arsip. */
+  const awalBulanIni = (() => {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-01";
+  })();
+  const kelasLama = k => {
+    const akhir = String(k.tanggal_selesai || k.tanggal_mulai || "").slice(0, 10);
+    return !!akhir && akhir < awalBulanIni;
+  };
+  const idTerpilih = fKelas.startsWith("id:") ? fKelas.slice(3) : "";
+  let jumlahArsip = 0;
+  grupKotaSemua.forEach(([, d]) => d.forEach(({ k }) => {
+    if (kelasLama(k) && k.id !== idTerpilih) jumlahArsip++;
+  }));
+  const grupKota = tampilArsip ? grupKotaSemua
+    : grupKotaSemua
+        .map(([kota, d]) => [kota, d.filter(({ k }) => !kelasLama(k) || k.id === idTerpilih || "kota:" + kota === fKelas)])
+        .filter(([, d]) => d.length);
   const cocokKelas = r => {
     if (!fKelas) return true;
     if (fKelas.startsWith("id:")) return !!r.pelatihan && r.pelatihan.id === fKelas.slice(3);
@@ -5416,7 +5439,10 @@ function TabPendaftar({
     className: "dm-input dm-pilih-kelas" + (fKelas ? " dm-pilih-kelas-on" : ""),
     value: fKelas,
     "aria-label": "Pilih kelas",
-    onChange: e => setFKelas(e.target.value)
+    onChange: e => {
+      if (e.target.value === "__arsip") setTampilArsip(v => !v);
+      else setFKelas(e.target.value);
+    }
   }, /*#__PURE__*/React.createElement("option", {
     value: ""
   }, "Semua kelas"), grupKota.map(([kota, daftar]) => /*#__PURE__*/React.createElement("optgroup", {
@@ -5427,7 +5453,9 @@ function TabPendaftar({
   }, "Semua kelas di " + kota + " (" + daftar.reduce((a, b) => a + b.n, 0) + ")"), daftar.map(({ k, n }) => /*#__PURE__*/React.createElement("option", {
     key: k.id,
     value: "id:" + k.id
-  }, k.judul + (k.tanggal_mulai ? " \u00b7 " + rentang(k.tanggal_mulai, k.tanggal_selesai) : "") + " (" + n + ")"))))), /*#__PURE__*/React.createElement("select", {
+  }, k.judul + (k.tanggal_mulai ? " \u00b7 " + rentang(k.tanggal_mulai, k.tanggal_selesai) : "") + " (" + n + ")")))), jumlahArsip || tampilArsip ? /*#__PURE__*/React.createElement("option", {
+    value: "__arsip"
+  }, tampilArsip ? "\u2014 Sembunyikan kelas lama \u2014" : "\u2014 Tampilkan kelas lama (" + jumlahArsip + ") \u2014") : null), /*#__PURE__*/React.createElement("select", {
     className: "dm-input",
     value: filter,
     onChange: e => setFilter(e.target.value)
@@ -5487,7 +5515,7 @@ function TabPendaftar({
     nama: "headset",
     ukuran: 15
   }), " Tagih pelunasan (" + belumLunas.length + ")")), /*#__PURE__*/React.createElement(RekapTshirt, {
-    baris: tampil
+    baris: tampil.filter(r => !mati(r))
   }), tampil.length === 0 ? /*#__PURE__*/React.createElement("p", {
     className: "dm-kosong"
   }, "Belum ada pendaftar yang cocok.") : /*#__PURE__*/React.createElement("div", {

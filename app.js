@@ -3026,7 +3026,11 @@ function Pendaftaran({
     if (!emailValid(data.email)) s.email = "Tulis email yang aktif, contoh: nama@gmail.com";
     if (!/^[0-9]{16}$/.test(data.nik)) s.nik = "NIK terdiri dari 16 angka sesuai KTP.";
     if (!data.nama.trim()) s.nama = "Tulis nama lengkap Anda.";
-    if (!/^[0-9+\-\s]{8,}$/.test(data.hp)) s.hp = "Tulis nomor WhatsApp yang aktif.";
+    /* Dulu cuma "minimal 8 karakter": nomor 13 angka yang salah ketik lolos,
+       tautan verifikasi terkirim ke nomor tidak terdaftar (10 Des 2026). */
+    const hpAngka = String(data.hp || "").replace(/[^0-9]/g, "");
+    if (!/^(0|62|8)/.test(hpAngka) || hpAngka.length < 10 || hpAngka.length > 14)
+      s.hp = "Nomor WhatsApp 10\u201314 angka dan diawali 08. Contoh: 0812 3456 7890.";
     if (!data.instansi.trim()) s.instansi = "Tulis asal instansi atau kampus.";
     if (!data.kota.trim()) s.kota = "Tulis kota atau kabupaten asal Anda.";
     if (!data.ukuran_tshirt) s.ukuran_tshirt = "Pilih ukuran T-shirt Anda.";
@@ -5096,6 +5100,76 @@ function TabPendaftar({
   const [fBayar, setFBayar] = useState("");
   const [detail, setDetail] = useState(null);
   const [tautan, setTautan] = useState({});
+  /* Perbaikan data peserta yang salah ketik saat mendaftar. 10 Des 2026:
+     seorang peserta menulis nomor WhatsApp 13 digit, tautan verifikasi
+     terkirim ke nomor yang tidak terdaftar, dan tidak ada satu pun cara
+     membetulkannya dari back office — nama, email, NIK, nomor, instansi
+     dan kota semuanya hanya bisa dibaca. */
+  const [perbaiki, setPerbaiki] = useState(null);
+  const [sibukPerbaiki, setSibukPerbaiki] = useState(false);
+  const LADANG_PERBAIKI = [["nama", "Nama lengkap dan gelar"], ["email", "Email"], ["hp", "Nomor WhatsApp"], ["nik", "NIK"], ["instansi", "Instansi atau kampus"], ["kota", "Kota / kabupaten asal"]];
+  function angkaSaja(v) { return String(v == null ? "" : v).replace(/[^0-9]/g, ""); }
+  function salahPerbaikan(p) {
+    if (!String(p.nama || "").trim()) return "Nama tidak boleh kosong.";
+    if (!emailValid(p.email)) return "Email tidak sah.";
+    const n = angkaSaja(p.hp);
+    if (!/^(0|62|8)/.test(n)) return "Nomor WhatsApp harus diawali 08, 62, atau 8.";
+    if (n.length < 10 || n.length > 14) return "Nomor WhatsApp " + n.length + " angka — yang wajar 10 sampai 14 angka.";
+    const nik = angkaSaja(p.nik);
+    if (nik && nik.length !== 16) return "NIK harus 16 angka, yang diisi " + nik.length + " angka.";
+    return "";
+  }
+  async function simpanPerbaikan() {
+    const p = perbaiki;
+    if (!p) return;
+    const pesan = salahPerbaikan(p);
+    if (pesan) return beriTahu(pesan);
+    const asal = (baris || []).find(x => x.id === p.id) || detail;
+    if (!asal) return beriTahu("Data peserta tidak ditemukan.");
+    const isi = {}, jejak = [];
+    LADANG_PERBAIKI.forEach(([k, label]) => {
+      const baru = String(p[k] == null ? "" : p[k]).trim();
+      const lama = String(asal[k] == null ? "" : asal[k]).trim();
+      if (baru !== lama) {
+        isi[k] = baru || null;
+        jejak.push(label + ": " + (lama || "(kosong)") + " → " + (baru || "(kosong)"));
+      }
+    });
+    if (!jejak.length) { setPerbaiki(null); return beriTahu("Tidak ada yang berubah."); }
+    const tgl = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    isi.catatan = ((asal.catatan || "").trim() ? asal.catatan.trim() + "\n" : "") + "Data diperbaiki " + tgl + " — " + jejak.join("; ") + ".";
+    setSibukPerbaiki(true);
+    const { error } = await SB.from("pendaftaran").update(isi).eq("id", p.id);
+    setSibukPerbaiki(false);
+    if (error) return beriTahu("Gagal menyimpan: " + error.message);
+    setDetail({ ...asal, ...isi });
+    setPerbaiki(null);
+    beriTahu(jejak.length + " data diperbaiki.");
+    muat();
+  }
+  function blokPerbaiki(r) {
+    if (!r) return null;
+    if (!perbaiki || perbaiki.id !== r.id) {
+      return /*#__PURE__*/React.createElement("div", { style: { margin: "0 0 12px" } },
+        /*#__PURE__*/React.createElement("button", {
+          className: "dm-btn-line", type: "button",
+          onClick: () => setPerbaiki({ id: r.id, nama: r.nama || "", email: r.email || "", hp: r.hp || "", nik: r.nik || "", instansi: r.instansi || "", kota: r.kota || "" })
+        }, "✎ Perbaiki data peserta"));
+    }
+    return /*#__PURE__*/React.createElement("div", { style: { margin: "0 0 14px", padding: "12px 13px", border: "1px dashed #C9D6D2", borderRadius: 10, background: "#FAFCFB" } },
+      /*#__PURE__*/React.createElement("b", { style: { fontSize: 13 } }, "Perbaiki data peserta"),
+      /*#__PURE__*/React.createElement("p", { className: "dm-hint", style: { margin: "4px 0 10px" } }, "Setiap perubahan dicatat otomatis di Catatan, lengkap dengan nilai lamanya."),
+      /*#__PURE__*/React.createElement("div", { className: "dm-grid2" }, LADANG_PERBAIKI.map(([k, label]) =>
+        /*#__PURE__*/React.createElement(Field, { key: k, label: label },
+          /*#__PURE__*/React.createElement("input", {
+            className: "dm-input", value: perbaiki[k],
+            onChange: e => setPerbaiki({ ...perbaiki, [k]: e.target.value })
+          })))),
+      /*#__PURE__*/React.createElement("div", { className: "dm-row dm-row-akhir", style: { marginTop: 10 } },
+        /*#__PURE__*/React.createElement("button", { className: "dm-btn-line", type: "button", disabled: sibukPerbaiki, onClick: () => setPerbaiki(null) }, "Batal"),
+        /*#__PURE__*/React.createElement("button", { className: "dm-btn", type: "button", disabled: sibukPerbaiki, onClick: simpanPerbaikan }, sibukPerbaiki ? "Menyimpan…" : "Simpan perbaikan")));
+  }
+
   const [alasan, setAlasan] = useState("");
   const [kelas, setKelas] = useState([]);
   const [pindah, setPindah] = useState(null);      /* {r, tujuan, sebab} */
@@ -5602,7 +5676,7 @@ function TabPendaftar({
     judul: `${detail.nomor} · ${detail.nama}`,
     onTutup: () => setDetail(null),
     lebar: 760
-  }, /*#__PURE__*/React.createElement("div", {
+  }, blokPerbaiki(detail), /*#__PURE__*/React.createElement("div", {
     className: "dm-grid2"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", {
     className: "dm-hint"

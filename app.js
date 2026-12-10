@@ -5931,7 +5931,7 @@ function TabPendaftar({
         ? " · " + rentang(pindah.r.pelatihan.tanggal_mulai, pindah.r.pelatihan.tanggal_selesai) : ""),
       /*#__PURE__*/React.createElement(Field, {
         label: "Pindahkan ke kelas",
-        hint: "Hanya kelas yang tanggalnya belum lewat."
+        hint: "Kelas yang sudah selesai tidak ditawarkan. Kelas yang sedang berjalan tetap bisa dipilih."
       }, /*#__PURE__*/React.createElement("select", {
         className: "dm-input",
         value: pindah.tujuan,
@@ -5939,9 +5939,15 @@ function TabPendaftar({
       }, /*#__PURE__*/React.createElement("option", { value: "" }, "— pilih kelas tujuan —"),
         kelas
           .filter(k => k.id !== (pindah.r.pelatihan && pindah.r.pelatihan.id))
-          .filter(k => !k.tanggal_mulai || k.tanggal_mulai >= hariIni())
+          /* Dulu disaring dengan tanggal_mulai, sehingga kelas yang sudah
+             mulai tapi belum selesai ikut hilang dari pilihan — padahal
+             peserta masih bisa menyusul sisa harinya. 10 Des 2026 Ryan
+             tidak menemukan kelas minggu berjalan untuk memindahkan
+             peserta tanggal 22. Sekarang yang dipakai tanggal selesai. */
+          .filter(k => !k.tanggal_mulai || (k.tanggal_selesai || k.tanggal_mulai) >= hariIni())
           .map(k => /*#__PURE__*/React.createElement("option", { key: k.id, value: k.id },
-            k.judul + " · " + rentang(k.tanggal_mulai, k.tanggal_selesai))))),
+            k.judul + " · " + rentang(k.tanggal_mulai, k.tanggal_selesai)
+              + (k.tanggal_mulai && k.tanggal_mulai < hariIni() ? " · sedang berjalan" : ""))))),
       /*#__PURE__*/React.createElement(Field, {
         label: "Alasan pemindahan",
         hint: "Wajib diisi. Tersimpan sebagai catatan peserta dan terbaca di daftar."

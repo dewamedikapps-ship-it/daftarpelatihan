@@ -6298,6 +6298,9 @@ function TabJadwal({
   /* KAK kiriman DCC + KAK yang dipilih tangan di tab Link Kelas, dipakai
      hanya untuk menandai status tiap kelas di sini. */
   const [kakDcc, setKakDcc] = useState([]);
+  /* Jumlah pendaftar aktif per kelas, dipakai di kolom Kuota supaya
+     terlihat kelas mana yang sudah penuh tanpa pindah ke tab Pendaftar. */
+  const [terisi, setTerisi] = useState({});
   /* Jam daftar KAK terakhir diambil, plus tombol ambil-ulangnya. 26 Nov 2026
      KAK baru di DCC tidak muncul di sini karena halaman sudah terbuka lebih
      dulu dan daftarnya hanya diambil sekali saat halaman dimuat. */
@@ -6413,6 +6416,21 @@ function TabJadwal({
     if (error) return beriTahu("Gagal memuat: " + error.message);
     setBaris(data || []);
     muatKak();
+    muatTerisi();
+  }
+  /* Batal dan refund tidak dihitung — kursinya kembali kosong.
+     Kalau gagal dibaca, kolom kuota tetap tampil apa adanya. */
+  async function muatTerisi() {
+    try {
+      const d = await SB.from("pendaftaran").select("pelatihan_id,status");
+      if (!d || d.error || !Array.isArray(d.data)) return setTerisi({});
+      const m = {};
+      d.data.forEach(r => {
+        if (!r.pelatihan_id || r.status === "batal" || r.status === "refund") return;
+        m[r.pelatihan_id] = (m[r.pelatihan_id] || 0) + 1;
+      });
+      setTerisi(m);
+    } catch (e) { setTerisi({}); }
   }
   /* Sengaja tidak memakai beriTahu kalau gagal: penanda KAK itu pelengkap,
      jadwalnya sendiri harus tetap tampil walau tabel DCC tidak terbaca. */
@@ -6587,7 +6605,7 @@ function TabJadwal({
     className: "dm-tabel-bungkus"
   }, baris && baris.length ? panelBlnJ() : null, baris && baris.length ? ringkasKakBulan() : null, baris && baris.length ? barisMuatKak() : null, /*#__PURE__*/React.createElement("table", {
     className: "dm-tabel"
-  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Kelas"), /*#__PURE__*/React.createElement("th", null, "Jadwal"), /*#__PURE__*/React.createElement("th", null, "Harga"), /*#__PURE__*/React.createElement("th", null, "Kuota"), /*#__PURE__*/React.createElement("th", null, "Status"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, jadwalTampil().map(t => /*#__PURE__*/React.createElement("tr", {
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, /*#__PURE__*/React.createElement("th", null, "Kelas"), /*#__PURE__*/React.createElement("th", null, "Jadwal"), /*#__PURE__*/React.createElement("th", null, "Harga"), /*#__PURE__*/React.createElement("th", null, "Terisi / kuota"), /*#__PURE__*/React.createElement("th", null, "Status"), /*#__PURE__*/React.createElement("th", null))), /*#__PURE__*/React.createElement("tbody", null, jadwalTampil().map(t => /*#__PURE__*/React.createElement("tr", {
     key: t.id
   }, /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement("span", {
     className: "dm-jenis dm-j-" + t.jenis
@@ -6602,7 +6620,17 @@ function TabJadwal({
     className: "dm-mono"
   }, rp(t.harga)), /*#__PURE__*/React.createElement("td", {
     className: "dm-mono"
-  }, t.kuota), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(Badge, {
+  }, (() => {
+    const n = Number(terisi[t.id]) || 0, k = Number(t.kuota) || 0;
+    const sisa = k - n;
+    const warna = !k ? null : sisa <= 0 ? "#B3261E" : sisa <= 3 ? "#B4740A" : null;
+    return [
+      /*#__PURE__*/React.createElement("b", { key: "n", style: warna ? { color: warna } : null }, n),
+      /*#__PURE__*/React.createElement("span", { key: "k", style: { opacity: .6 } }, " / " + (k || "\u2014")),
+      k ? /*#__PURE__*/React.createElement("p", { key: "s", className: "dm-hint", style: warna ? { margin: 0, color: warna } : { margin: 0 } },
+        sisa > 0 ? "sisa " + sisa : sisa === 0 ? "penuh" : "lebih " + (-sisa)) : null
+    ];
+  })()), /*#__PURE__*/React.createElement("td", null, /*#__PURE__*/React.createElement(Badge, {
     status: t.tanggal_selesai && t.tanggal_selesai < hariIni() ? "selesai" : t.status
   })), /*#__PURE__*/React.createElement("td", {
     className: "dm-aksi"

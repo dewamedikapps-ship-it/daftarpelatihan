@@ -3797,6 +3797,22 @@ function Pendaftaran({
     className: "dm-btn-line",
     onClick: salinRekening
   }, "Salin nomor")), /*#__PURE__*/React.createElement("div", {
+    style: { marginTop: 12, padding: "13px 15px", borderRadius: 11, border: "1px solid var(--dm-border,#DDE6E8)", background: "var(--dm-surface-soft,#F8FAFA)" }
+  }, /*#__PURE__*/React.createElement("b", { style: { fontSize: 14 } }, "Atau bayar dengan QRIS"),
+    /*#__PURE__*/React.createElement("p", { className: "dm-hint", style: { margin: "4px 0 10px" } },
+      "Scan dari aplikasi apa pun yang berlogo QRIS \u2014 m-banking, GoPay, OVO, DANA, ShopeePay. Pastikan nama penerimanya ",
+      /*#__PURE__*/React.createElement("b", null, "DEWA MEDIK NUSANTARA"), "."),
+    /*#__PURE__*/React.createElement("img", {
+      src: "qris-dmn.jpg", alt: "QRIS Dewa Medik Nusantara", loading: "lazy",
+      style: { display: "block", width: "100%", maxWidth: 300, height: "auto", borderRadius: 10, border: "1px solid var(--dm-border,#DDE6E8)", background: "#fff" }
+    }),
+    /*#__PURE__*/React.createElement("p", { className: "dm-hint", style: { margin: "10px 0 0" } },
+      "Nominalnya diketik sendiri, persis sampai angka terakhir: ",
+      /*#__PURE__*/React.createElement("b", { className: "dm-mono" },
+        training ? rp(tipeBayar === "booking" ? dp : (tipeBayar === "cicilan" && bolehCicil ? rinCicil[0].nominal : total)) : "\u2014"),
+      ". Angka unik di belakangnya itu penanda pembayaran Anda \u2014 kalau dibulatkan, verifikasinya jadi lambat."),
+    /*#__PURE__*/React.createElement("p", { className: "dm-hint", style: { margin: "6px 0 0" } },
+      "Sesudah membayar, tetap unggah bukti pembayarannya di bawah.")), /*#__PURE__*/React.createElement("div", {
     id: "dm-setuju-kotak",
     style: {
       marginTop: 14,
@@ -5147,6 +5163,63 @@ function TabPendaftar({
     beriTahu(jejak.length + " data diperbaiki.");
     muat();
   }
+  /* Pemindahan jadwal tidak pernah menyentuh biaya: fungsi pindah_jadwal di
+     database hanya mengganti kelas dan menulis jejaknya. Selama pindahnya
+     antar angkatan sejenis itu tidak terasa, tapi 10 Des 2026 seorang peserta
+     dipindah dari BTCLS (Rp 1.400.026) ke ACLS (Rp 1.900.026) dan sistemnya
+     tetap membaca LUNAS — selisih Rp 500.000 tidak tercatat di mana pun.
+     Catatan penting: biaya yang berbeda dari harga kelas TIDAK selalu salah.
+     Harga rombongan memang sengaja beda. Karena itu penyesuaian di sini
+     selalu dipilih manusia, tidak pernah jalan sendiri. */
+  function hargaKelas(k) { return Number(k && k.harga) || 0; }
+  function hitungBiayaBaru(r, hargaBaru) {
+    const persen = Number(r.persen) || 0;
+    const diskon = persen > 0 ? Math.round(hargaBaru * persen / 100) : (Number(r.diskon) || 0);
+    const total = Math.max(0, hargaBaru - diskon);
+    const dibayar = Number(r.jumlah_bayar != null ? r.jumlah_bayar : r.total) || 0;
+    return { harga_awal: hargaBaru, diskon: diskon, total: total, sisa_bayar: Math.max(0, total - dibayar), dibayar: dibayar, lebih: Math.max(0, dibayar - total) };
+  }
+  async function sesuaikanBiaya(r, hargaBaru, catatanAwal) {
+    const b = hitungBiayaBaru(r, hargaBaru);
+    const tgl = new Date().toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric" });
+    const baris = "Biaya disesuaikan " + tgl + ": " + rp(Number(r.harga_awal) || 0) + " → " + rp(b.harga_awal)
+      + " · dibayar " + rp(b.dibayar) + " · " + (b.sisa_bayar > 0 ? "kurang " + rp(b.sisa_bayar) : (b.lebih > 0 ? "lebih bayar " + rp(b.lebih) : "pas"));
+    const asal = String(catatanAwal == null ? (r.catatan || "") : catatanAwal).trim();
+    const { error } = await SB.from("pendaftaran").update({
+      harga_awal: b.harga_awal, diskon: b.diskon, total: b.total, sisa_bayar: b.sisa_bayar,
+      tipe_bayar: b.sisa_bayar > 0 ? "booking" : "lunas",
+      catatan: (asal ? asal + "\n" : "") + baris
+    }).eq("id", r.id);
+    return { error: error, ringkas: baris, b: b };
+  }
+  function bedaBiaya(r) {
+    const h = hargaKelas(r && r.pelatihan);
+    const lama = Number(r && r.harga_awal) || 0;
+    if (!h || !lama || h === lama) return null;
+    return { hargaKelas: h, tercatat: lama, selisih: h - lama };
+  }
+  function blokBiaya(r) {
+    const d = bedaBiaya(r);
+    if (!d) return null;
+    const b = hitungBiayaBaru(r, d.hargaKelas);
+    return /*#__PURE__*/React.createElement("div", { style: { margin: "0 0 14px", padding: "11px 13px", border: "1px solid #E7D9A8", background: "#FDFBF0", borderRadius: 10 } },
+      /*#__PURE__*/React.createElement("b", { style: { fontSize: 13 } }, "Biaya tercatat berbeda dari harga kelas"),
+      /*#__PURE__*/React.createElement("p", { className: "dm-hint", style: { margin: "5px 0 0" } },
+        "Tercatat ", rp(d.tercatat), " · harga kelas ", rp(d.hargaKelas),
+        d.selisih > 0 ? " · kurang " + rp(d.selisih) : " · lebih " + rp(-d.selisih)),
+      /*#__PURE__*/React.createElement("p", { className: "dm-hint", style: { margin: "5px 0 9px" } },
+        "Ini belum tentu keliru — harga rombongan atau kesepakatan khusus memang berbeda. Sesuaikan hanya bila peserta ini seharusnya membayar harga kelas."),
+      /*#__PURE__*/React.createElement("button", {
+        className: "dm-btn-line", type: "button",
+        onClick: async () => {
+          if (!window.confirm("Samakan biaya " + r.nomor + " dengan harga kelas " + rp(d.hargaKelas) + "?\n\nDibayar " + rp(b.dibayar)
+            + (b.sisa_bayar > 0 ? "\nSisa menjadi " + rp(b.sisa_bayar) + " dan statusnya belum lunas." : (b.lebih > 0 ? "\nKelebihan bayar " + rp(b.lebih) + " — catat sendiri cara pengembaliannya." : "\nPas, tidak ada sisa.")))) return;
+          const h = await sesuaikanBiaya(r, d.hargaKelas, null);
+          if (h.error) return beriTahu("Gagal menyesuaikan: " + h.error.message);
+          setDetail(null); beriTahu(h.ringkas); muat();
+        }
+      }, "Samakan dengan harga kelas"));
+  }
   function blokPerbaiki(r) {
     if (!r) return null;
     if (!perbaiki || perbaiki.id !== r.id) {
@@ -5177,7 +5250,7 @@ function TabPendaftar({
   const [tagih, setTagih] = useState(false);       /* panel tagih pelunasan satu angkatan */
   const [cicilan, setCicilan] = useState({});      /* pendaftaran_id -> riwayat pembayaran cicilan */
   useEffect(() => {
-    SB.from("pelatihan").select("id,judul,tanggal_mulai,tanggal_selesai,status")
+    SB.from("pelatihan").select("id,judul,tanggal_mulai,tanggal_selesai,status,harga")
       .order("tanggal_mulai", { ascending: true })
       .then(({ data }) => setKelas(data || []));
   }, []);
@@ -5185,7 +5258,7 @@ function TabPendaftar({
     const {
       data,
       error
-    } = await SB.from("pendaftaran").select("*, pelatihan(id, judul, jenis, tanggal_mulai, tanggal_selesai, lokasi, kota, wa_grup)").order("dibuat", {
+    } = await SB.from("pendaftaran").select("*, pelatihan(id, judul, jenis, tanggal_mulai, tanggal_selesai, lokasi, kota, wa_grup, harga)").order("dibuat", {
       ascending: false
     });
     if (error) return beriTahu("Data gagal dimuat: " + error.message);
@@ -5313,9 +5386,17 @@ function TabPendaftar({
     });
     if (error) return beriTahu("Gagal memindahkan: " + error.message);
     if (!data) return beriTahu("Ditolak: hanya pemilik yang boleh memindahkan jadwal.");
+    /* pindah_jadwal tidak menyentuh biaya sama sekali, jadi penyesuaiannya
+       dikerjakan di sini — hanya bila dicentang. */
+    let kabar = "Peserta dipindahkan ke kelas baru.";
+    const kt = kelas.find(k => k.id === tujuan);
+    if (pindah.samakan && kt && hargaKelas(kt) && hargaKelas(kt) !== (Number(r.harga_awal) || 0)) {
+      const h = await sesuaikanBiaya(r, hargaKelas(kt), (sebab || "").trim());
+      kabar += h.error ? " Biaya GAGAL disesuaikan: " + h.error.message : " " + h.ringkas;
+    }
     setPindah(null);
     setDetail(null);
-    beriTahu("Peserta dipindahkan ke kelas baru.");
+    beriTahu(kabar);
     muat();
   }
 
@@ -5676,7 +5757,7 @@ function TabPendaftar({
     judul: `${detail.nomor} · ${detail.nama}`,
     onTutup: () => setDetail(null),
     lebar: 760
-  }, blokPerbaiki(detail), /*#__PURE__*/React.createElement("div", {
+  }, blokPerbaiki(detail), blokBiaya(detail), /*#__PURE__*/React.createElement("div", {
     className: "dm-grid2"
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", {
     className: "dm-hint"
@@ -5811,7 +5892,8 @@ function TabPendaftar({
     onClick: () => setPindah({
       r: detail,
       tujuan: "",
-      sebab: detail.catatan || ""
+      sebab: detail.catatan || "",
+      samakan: true
     })
   }, "Pindah jadwal"), /*#__PURE__*/React.createElement("button", {
     className: "dm-btn-ghost dm-btn-hapus",
@@ -5948,6 +6030,23 @@ function TabPendaftar({
           .map(k => /*#__PURE__*/React.createElement("option", { key: k.id, value: k.id },
             k.judul + " · " + rentang(k.tanggal_mulai, k.tanggal_selesai)
               + (k.tanggal_mulai && k.tanggal_mulai < hariIni() ? " · sedang berjalan" : ""))))),
+      (() => {
+        const kt = kelas.find(k => k.id === pindah.tujuan);
+        const hBaru = hargaKelas(kt), hLama = Number(pindah.r.harga_awal) || 0;
+        if (!pindah.tujuan || !hBaru || !hLama || hBaru === hLama) return null;
+        const b = hitungBiayaBaru(pindah.r, hBaru);
+        return /*#__PURE__*/React.createElement("div", { style: { margin: "0 0 12px", padding: "11px 13px", border: "1px solid #E7D9A8", background: "#FDFBF0", borderRadius: 10 } },
+          /*#__PURE__*/React.createElement("b", { style: { fontSize: 13 } }, "Harga kelasnya berbeda"),
+          /*#__PURE__*/React.createElement("p", { className: "dm-hint", style: { margin: "5px 0 8px" } },
+            "Kelas sekarang ", rp(hLama), " \u2192 kelas tujuan ", rp(hBaru), ". Sudah dibayar ", rp(b.dibayar),
+            b.sisa_bayar > 0 ? ", kurang " + rp(b.sisa_bayar) + "." : (b.lebih > 0 ? ", lebih bayar " + rp(b.lebih) + "." : ".")),
+          /*#__PURE__*/React.createElement("label", { style: { display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13 } },
+            /*#__PURE__*/React.createElement("input", {
+              type: "checkbox", checked: !!pindah.samakan,
+              onChange: e => setPindah({ ...pindah, samakan: e.target.checked })
+            }),
+            /*#__PURE__*/React.createElement("span", null, "Sesuaikan biaya ke harga kelas tujuan. Lepas centang bila harganya sengaja dipertahankan \u2014 misalnya harga rombongan.")));
+      })(),
       /*#__PURE__*/React.createElement(Field, {
         label: "Alasan pemindahan",
         hint: "Wajib diisi. Tersimpan sebagai catatan peserta dan terbaca di daftar."

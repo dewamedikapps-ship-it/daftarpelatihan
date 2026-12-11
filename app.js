@@ -1389,6 +1389,12 @@ function pesanTerverifikasi(r, setelan) {
     b.push(`Pembayaran       : Cicilan ${r.cicilan_kali}x, ${rp(r.jumlah_bayar)} sudah kami terima`);
     b.push(`Sisa tagihan     : ${rp(r.sisa_bayar)}`);
     b.push("");
+    b.push("");
+    b.push("*REKENING PEMBAYARAN*");
+    b.push(`${(setelan && setelan.rek_bank) || "Bank BRI"} ${(setelan && setelan.rek_nomor) || ""}`.trim());
+    b.push(`a.n. ${(setelan && setelan.rek_atas_nama) || "PT Dewa Medik Nusantara"}`);
+    b.push("Bisa juga lewat QRIS \u2014 scan dari aplikasi berlogo QRIS, nama penerima DEWA MEDIK NUSANTARA.");
+    b.push("");
     b.push("*JADWAL CICILAN BERIKUTNYA*");
     st.rin.filter(c => c.ke > st.lunasKe).forEach(c => b.push(`Cicilan ${c.ke} : ${rp(c.nominal)}${c.tenggat ? " paling lambat " + tglPanjang(c.tenggat) : " sebelum pelatihan dimulai"}`));
     b.push("");
@@ -1401,6 +1407,11 @@ function pesanTerverifikasi(r, setelan) {
     b.push(`Sisa pelunasan   : ${rp(r.sisa_bayar)}`);
     b.push("");
     b.push("Mohon sisa pembayaran dilunasi sebelum pelatihan dimulai ya Kak.");
+    b.push("");
+    b.push("*REKENING PEMBAYARAN*");
+    b.push(`${(setelan && setelan.rek_bank) || "Bank BRI"} ${(setelan && setelan.rek_nomor) || ""}`.trim());
+    b.push(`a.n. ${(setelan && setelan.rek_atas_nama) || "PT Dewa Medik Nusantara"}`);
+    b.push("Bisa juga lewat QRIS \u2014 scan dari aplikasi berlogo QRIS, nama penerima DEWA MEDIK NUSANTARA.");
     b.push("");
     b.push("*CARA MENGUNGGAH BUKTI PELUNASAN*");
     b.push("Buka tautan di bawah ini, kelas Kakak sudah langsung tampil di sana — tinggal pilih berkasnya.");

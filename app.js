@@ -11419,12 +11419,39 @@ function TabLinkKelas({ beriTahu }) {
     const diubah = Object.prototype.hasOwnProperty.call(draf, r.id);
     const teks = diubah ? draf[r.id] : tersimpan;
     const manual = !!(r.teks_promosi && String(r.teks_promosi).trim());
+    /* Teks promosi yang sudah disunting tangan tidak ikut berubah ketika
+       tanggal, tempat, atau biaya kelasnya diubah di tab Jadwal \u2014 memang
+       begitu, supaya suntingan pengurus tidak terhapus diam-diam. Tapi
+       selisihnya harus kelihatan, bukan baru ketahuan setelah flyernya
+       tersebar. Di sini isi teks dibandingkan dengan data kelas terkini. */
+    const basiPromosi = (() => {
+      if (!manual) return [];
+      const t = String(tersimpan || "");
+      const pesan = [];
+      (r.kelas_id || []).map(id => kelas.find(x => x.id === id)).filter(Boolean).forEach(k => {
+        const nama = String(k.judul || "kelas ini").trim();
+        const waktu = tgl(k.tanggal_mulai, k.tanggal_selesai);
+        if (waktu && t.indexOf(waktu) < 0) pesan.push("Jadwal " + nama + " sekarang " + waktu);
+        const tempat = String(k.lokasi || "").trim();
+        if (tempat && t.indexOf(tempat) < 0) pesan.push("Tempat " + nama + " sekarang " + tempat);
+        if (Number(k.harga) > 0 && t.indexOf(rp(Number(k.harga))) < 0) pesan.push("Biaya " + nama + " sekarang " + rp(Number(k.harga)));
+      });
+      return pesan;
+    })();
     return React.createElement("tr", { key: r.id + "-promosi", className: "dm-baris-promosi" },
       React.createElement("td", { colSpan: 5, style: { paddingTop: 0, paddingBottom: 18 } },
        React.createElement("div", { style: { display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start" } },
         React.createElement("div", { style: { flex: "1 1 360px", minWidth: 0 } },
         React.createElement("p", { className: "dm-hint", style: { margin: "0 0 6px", fontWeight: 600 } },
           "Teks promosi \u2014 " + r.judul + (manual ? " (sudah disunting)" : " (otomatis)")),
+        basiPromosi.length ? React.createElement("div", {
+          style: { background: "#FFF4E5", border: "1px solid #E8C89A", borderRadius: 10, padding: "9px 11px", margin: "0 0 8px", color: "#7A4F11", fontSize: 12.5, lineHeight: 1.5 }
+        },
+          React.createElement("b", null, "Teks ini sudah tidak cocok dengan data kelas."),
+          React.createElement("ul", { style: { margin: "4px 0 4px", paddingLeft: 18 } },
+            basiPromosi.map((p, i) => React.createElement("li", { key: i }, p))),
+          "Karena teksnya pernah disunting tangan, perubahan di tab Jadwal tidak ikut masuk. Tekan \u201cIsi ulang otomatis\u201d untuk memakai data terbaru, atau perbaiki sendiri di kotak di bawah."
+        ) : null,
         React.createElement("textarea", {
           className: "dm-textarea dm-input",
           rows: 10,

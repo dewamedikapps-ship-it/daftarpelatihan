@@ -75,6 +75,35 @@ function varianSlug(s) {
   return v;
 }
 
+/* Inti slug: huruf dan angkanya saja, tanda hubung diabaikan. Dipakai
+   sebagai jaring pengaman ketika nama alamat sebuah link kelas pernah
+   diubah letak tanda hubungnya — misalnya "aclsfn-crb1" lalu dirapikan
+   jadi "acls-fncrb1". QR dan tautan yang sudah telanjur dicetak atau
+   disebar tetap mendarat di kelas yang benar, bukan ke seluruh jadwal. */
+function slugInti(s) {
+  return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/* Mencari kampanye milik ?k=... Urutannya: slug persis, lalu varian
+   tot-btcls, lalu pencocokan tanpa tanda hubung. Hanya dipakai bila
+   hasilnya satu-satunya — kalau ada dua yang mirip, lebih baik tidak
+   menebak. Mengembalikan { data, error }; data null berarti alamatnya
+   memang tidak dikenali. */
+function cariKampanye(SB) {
+  var kolom = "id,slug,judul,subjudul,kelas_id,aktif,dibuat";
+  return SB.from("kampanye").select(kolom).in("slug", varianSlug(window.DM_SLUG)).eq("aktif", true).then(function (res) {
+    var d = res && res.data ? res.data : [];
+    var pas = d.filter(function (x) { return x.slug === window.DM_SLUG; })[0] || d[0] || null;
+    if (pas || (res && res.error)) return { data: pas, error: res ? res.error : null };
+    return SB.from("kampanye").select(kolom).eq("aktif", true).then(function (r2) {
+      var semua = (r2 && r2.data) || [];
+      var inti = slugInti(window.DM_SLUG);
+      var mirip = semua.filter(function (x) { return slugInti(x.slug) === inti; });
+      return { data: mirip.length === 1 ? mirip[0] : null, error: null };
+    });
+  });
+}
+
 /* Dicatat diam-diam; kalau gagal, tidak boleh mengganggu pengunjung. */
 
 /* ============================================================
@@ -2462,6 +2491,7 @@ function App() {
   const [fasilitas, setFasilitas] = useState([]);
   const [kampanye, setKampanye] = useState(null);
   const [kampanyeTutup, setKampanyeTutup] = useState(null);
+  const [kampanyeAsing, setKampanyeAsing] = useState(null);
   const [sisi, setSisi] = useState("daftar");
   const [toast, setToast] = useState("");
   const ketukRef = useRef([]);
@@ -2490,12 +2520,7 @@ function App() {
     const [a, b, c, d, f, g] = await Promise.all([SB.from("pengaturan").select("*").eq("id", 1).single(), SB.from("pelatihan_publik").select("id,jenis,judul,tanggal_mulai,tanggal_selesai,lokasi,kota,format,kuota,status,sisa").order("tanggal_mulai").then(function (r) {
       /* Kolom kota mungkin belum ada di tampilan publik: ulangi tanpa kota. */
       return r && r.error && /kota/i.test(r.error.message || "") ? SB.from("pelatihan_publik").select("id,jenis,judul,tanggal_mulai,tanggal_selesai,lokasi,format,kuota,status,sisa").order("tanggal_mulai") : r;
-    }), SB.from("testimoni").select("*").eq("tampil", true).order("urutan").limit(6), SB.from("lowongan").select("*").order("urutan").limit(6), SB.from("fasilitas").select("*").eq("tampil", true).order("urutan").limit(12), window.DM_SLUG ? SB.from("kampanye").select("id,slug,judul,subjudul,kelas_id,aktif,dibuat").in("slug", varianSlug(window.DM_SLUG)).eq("aktif", true).then(function (res) {
-      /* Slug persis didahulukan; varian tot-btcls-/totbtcls- sebagai cadangan. */
-      var d = res && res.data ? res.data : [];
-      var pas = d.filter(function (x) { return x.slug === window.DM_SLUG; })[0] || d[0] || null;
-      return { data: pas, error: res ? res.error : null };
-    }) : Promise.resolve({ data: null })]);
+    }), SB.from("testimoni").select("*").eq("tampil", true).order("urutan").limit(6), SB.from("lowongan").select("*").order("urutan").limit(6), SB.from("fasilitas").select("*").eq("tampil", true).order("urutan").limit(12), window.DM_SLUG ? cariKampanye(SB) : Promise.resolve({ data: null })]);
     if (a.error) throw new Error("Pengaturan gagal dimuat: " + a.error.message);
     if (b.error) throw new Error("Jadwal gagal dimuat: " + b.error.message);
     setSetelan(a.data);
@@ -2504,6 +2529,9 @@ function App() {
        bukan halaman kosong. */
     const kmp = g && !g.error ? g.data : null;
     setKampanye(kmp);
+    /* Alamat dipakai tapi tidak ada kampanyenya: beri tahu pengunjung,
+       jangan diam-diam menampilkan seluruh jadwal seolah tak ada apa-apa. */
+    setKampanyeAsing(window.DM_SLUG && !kmp ? window.DM_SLUG : null);
     let daftarKelas = (b.data || []).map(function (x) {
       var h = (window.DM_BIAYA || {})[x.id];
       return Object.assign({}, x, { harga: h == null ? null : Number(h) });
@@ -2729,6 +2757,7 @@ function App() {
     setelan: setelan,
     kampanye: kampanye,
     kampanyeTutup: kampanyeTutup,
+    kampanyeAsing: kampanyeAsing,
     kelas: kelas,
     testimoni: testimoni,
     lowongan: lowongan,
@@ -2761,6 +2790,7 @@ function Pendaftaran({
   setelan,
   kampanye,
   kampanyeTutup,
+  kampanyeAsing,
   kelas,
   testimoni,
   lowongan,
@@ -3313,7 +3343,9 @@ function Pendaftaran({
     className: "dm-wrap dm-hero-in"
   }, /*#__PURE__*/React.createElement("div", null, kampanyeTutup ? /*#__PURE__*/React.createElement("div", {
     style: { background: "#FFF4E5", border: "1px solid #E8C89A", borderRadius: 12, padding: "12px 14px", marginBottom: 14, color: "#7A4F11" }
-  }, /*#__PURE__*/React.createElement("b", null, "Pendaftaran " + kampanyeTutup.judul + " sudah ditutup."), " Kelasnya telah selesai. Silakan pilih jadwal lain yang masih dibuka di bawah ini.") : null, /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("b", null, "Pendaftaran " + kampanyeTutup.judul + " sudah ditutup."), " Kelasnya telah selesai. Silakan pilih jadwal lain yang masih dibuka di bawah ini.") : null, kampanyeAsing ? /*#__PURE__*/React.createElement("div", {
+    style: { background: "#FDECEC", border: "1px solid #E8A9A9", borderRadius: 12, padding: "12px 14px", marginBottom: 14, color: "#7A1C1C" }
+  }, /*#__PURE__*/React.createElement("b", null, "Tautan kelas tidak dikenali."), " Alamat \u201c" + kampanyeAsing + "\u201d sudah tidak dipakai atau salah ketik, jadi yang tampil di bawah ini seluruh jadwal. Hubungi panitia untuk tautan yang benar, atau pilih sendiri kelasnya di daftar berikut.") : null, /*#__PURE__*/React.createElement("p", {
     className: "dm-eyebrow"
   }, kampanye ? "Pendaftaran Kelas Pilihan" : "Portal Pendaftaran Pelatihan"), kampanye ? /*#__PURE__*/React.createElement("h1", null, /*#__PURE__*/React.createElement("span", {
     className: "dm-baris1"
@@ -9787,6 +9819,17 @@ function TabLinkKelas({ beriTahu }) {
     if (slug.length < 3) return setGalat("Nama alamat minimal 3 huruf, contoh: solo-september.");
     if (!edit.judul.trim()) return setGalat("Judul halaman belum diisi.");
     if (!edit.kelas_id.length) return setGalat("Centang dulu kelas mana saja yang masuk.");
+    /* Mengganti nama alamat memutus semua QR dan tautan yang sudah
+       disebar: yang lama akan mendarat di halaman seluruh jadwal.
+       Karena itu ditanya dulu, bukan diam-diam diganti. */
+    if (edit.id && edit._slugAwal && slug !== edit._slugAwal) {
+      const lanjut = window.confirm(
+        "Nama alamat diubah dari \"" + edit._slugAwal + "\" menjadi \"" + slug + "\".\n\n"
+        + "QR code dan tautan yang sudah dicetak atau disebar memakai alamat lama dan tidak akan lagi menunjuk kelas ini.\n\n"
+        + "Lanjutkan mengganti? Kalau sudah ada yang tersebar, pilih Batal dan biarkan alamatnya."
+      );
+      if (!lanjut) return;
+    }
     setSibuk(true);
     const isi = {
       slug,
@@ -11671,6 +11714,7 @@ function TabLinkKelas({ beriTahu }) {
                         setEdit({
                           id: r.id,
                           slug: r.slug,
+                          _slugAwal: r.slug,
                           judul: r.judul,
                           subjudul: r.subjudul || "",
                           kelas_id: (r.kelas_id || []).slice(),

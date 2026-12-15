@@ -2583,14 +2583,35 @@ function App() {
     setLowongan(d.error ? [] : d.data || []);
     setFasilitas(f.error ? [] : f.data || []);
   }
+  /* Galat yang sifatnya sesaat: jam server Supabase meleset ("JWT issued
+     at future"), koneksi putus, atau server sibuk. Bukan salah config.js,
+     jadi jangan menyuruh pengunjung memeriksa berkas yang tidak mereka
+     punya \u2014 cukup dicoba lagi. */
+  function galatSesaat(p) {
+    const t = String(p || "").toLowerCase();
+    return /jwt|issued at|clock|skew|expired|failed to fetch|networkerror|load failed|timeout|timed out|503|502|504|gateway|unavailable|aborted/.test(t);
+  }
   useEffect(() => {
+    let batal = false;
     (async () => {
-      try {
-        await muatPublik();
-      } catch (e) {
-        setGalat(e.message);
+      /* Dicoba hingga empat kali dengan jeda menaik. Gangguan sesaat
+         biasanya sudah lewat sebelum pengunjung sempat melihat apa pun. */
+      const jeda = [900, 2500, 5000];
+      for (let i = 0; i <= jeda.length; i++) {
+        if (batal) return;
+        try {
+          await muatPublik();
+          if (!batal) { setGalat(""); setSiap(true); }
+          return;
+        } catch (e) {
+          const pesan = e && e.message ? e.message : String(e);
+          if (i === jeda.length || !galatSesaat(pesan)) {
+            if (!batal) { setGalat(pesan); setSiap(true); }
+            return;
+          }
+          await new Promise(function (t) { setTimeout(t, jeda[i]); });
+        }
       }
-      setSiap(true);
     })();
     const cek = () => {
       const h = (window.location.hash || "").toLowerCase();
@@ -2606,7 +2627,10 @@ function App() {
     };
     cek();
     window.addEventListener("hashchange", cek);
-    return () => window.removeEventListener("hashchange", cek);
+    return () => {
+      batal = true;
+      window.removeEventListener("hashchange", cek);
+    };
   }, []);
   function ketukLogo() {
     const kini = Date.now();
@@ -2715,13 +2739,35 @@ function App() {
     }
   }, /*#__PURE__*/React.createElement("div", {
     className: "dm-card"
-  }, /*#__PURE__*/React.createElement("h3", null, "Tidak bisa terhubung ke server"), /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("h3", null, galatSesaat(galat) ? "Server sedang tidak bisa dihubungi" : "Tidak bisa terhubung ke server"), /*#__PURE__*/React.createElement("p", {
     className: "dm-err"
-  }, galat), /*#__PURE__*/React.createElement("p", {
+  }, galat), galatSesaat(galat) ? /*#__PURE__*/React.createElement("p", {
+    className: "dm-hint"
+  }, "Gangguan ini biasanya sebentar dan bukan dari perangkat Anda. Kami sudah mencoba ulang beberapa kali. Tekan tombol di bawah untuk mencoba lagi, atau buka halaman ini beberapa menit lagi. Pendaftaran Anda tidak ada yang hilang.") : /*#__PURE__*/React.createElement("p", {
     className: "dm-hint"
   }, "Periksa isi berkas config.js, lalu muat ulang halaman ini. Alamat yang dipakai sekarang:", " ", /*#__PURE__*/React.createElement("b", {
     className: "dm-mono"
-  }, bersihkanUrl(window.DMN_CONFIG.url) || "(kosong)"), " — bentuk yang benar berakhiran .supabase.co tanpa tambahan apa pun."))) : sisi === "admin" ? /*#__PURE__*/React.createElement("div", {
+  }, bersihkanUrl(window.DMN_CONFIG.url) || "(kosong)"), " — bentuk yang benar berakhiran .supabase.co tanpa tambahan apa pun."), /*#__PURE__*/React.createElement("div", {
+    className: "dm-row",
+    style: { gap: 8, flexWrap: "wrap", marginTop: 12 }
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "dm-btn",
+    onClick: () => {
+      setGalat("");
+      setSiap(false);
+      muatPublik().then(function () { setSiap(true); }, function (e) {
+        setGalat(e && e.message ? e.message : String(e));
+        setSiap(true);
+      });
+    }
+  }, "Coba lagi"), /*#__PURE__*/React.createElement("a", {
+    className: "dm-btn-line",
+    style: { textDecoration: "none" },
+    href: "https://wa.me/6281366664911",
+    target: "_blank",
+    rel: "noreferrer"
+  }, "Hubungi admin")))) : sisi === "admin" ? /*#__PURE__*/React.createElement("div", {
     className: "dm-wrap",
     style: {
       paddingTop: 24

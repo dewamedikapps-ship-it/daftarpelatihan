@@ -1327,6 +1327,24 @@ const waLink = (hp, teks) => {
 };
 const mailLink = (email, judul, teks) => `mailto:${email}?subject=${encodeURIComponent(judul)}&body=${encodeURIComponent(teks)}`;
 
+/* Database memegang daftar jenis pelatihannya sendiri lewat check
+   constraint. Menambah jenis baru di portal saja tidak cukup \u2014 kalau
+   database belum tahu, simpanan ditolak dengan kalimat Postgres yang
+   tidak bisa dibaca pengurus ("violates check constraint ..."). Di sini
+   diterjemahkan jadi keterangan yang menyebut apa yang perlu dilakukan. */
+function pesanGagalKelas(error, jenis) {
+  const p = String(error && error.message || "");
+  if (/pelatihan_jenis_check/i.test(p)) {
+    return "Jenis \u201c" + (String(jenis || "").trim() || "ini") + "\u201d belum terdaftar di database, "
+      + "jadi kelasnya ditolak \u2014 bukan karena isian Anda salah. Minta admin menambahkan jenis itu di Supabase, "
+      + "lalu simpan ulang. Tidak ada data yang berubah.";
+  }
+  if (/violates check constraint/i.test(p)) {
+    return "Ada isian yang ditolak database. Periksa jenis, status, atau nominalnya. Pesan aslinya: " + p;
+  }
+  return "Gagal menyimpan: " + p;
+}
+
 /* Sapaan menyesuaikan waktu setempat saat pesan dibuat. */
 function sapaan() {
   const j = new Date().getHours();
@@ -6646,7 +6664,7 @@ function TabJadwal({
     const {
       error
     } = edit.id ? await SB.from("pelatihan").update(isi).eq("id", edit.id) : await SB.from("pelatihan").insert(isi);
-    if (error) return beriTahu("Gagal menyimpan: " + error.message);
+    if (error) return beriTahu(pesanGagalKelas(error, edit.jenis));
     setEdit(null);
     beriTahu("Tersimpan.");
     muat();

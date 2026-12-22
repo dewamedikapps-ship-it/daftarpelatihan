@@ -8632,6 +8632,7 @@ function TabKuitansi({ beriTahu, peran }) {
   const [ambil, setAmbil] = useState(null);   /* daftar pendaftar untuk diambil */
   const [pilih, setPilih] = useState([]);     /* nomor registrasi yang dicentang (bayar berkelompok) */
   const [sibukPdf, setSibukPdf] = useState(false);
+  const [sibukWa, setSibukWa] = useState(null);
   const [cari, setCari] = useState("");
 
   const kosong = {
@@ -8646,6 +8647,58 @@ function TabKuitansi({ beriTahu, peran }) {
     catatan: "",
     status: "draf"
   };
+
+  /* Isi kuitansi sebagai pesan WhatsApp. Ditulis lengkap sebagai teks,
+     bukan sekadar "kuitansi terlampir": tautan wa.me hanya bisa membawa
+     teks, tidak bisa melampirkan berkas. Jadi pesan ini harus berdiri
+     sendiri \u2014 lembar PDF-nya dilampirkan admin kalau diperlukan. */
+  function pesanKuitansi(v, p) {
+    const b = [];
+    b.push(`${sapaan()} Kak ${String(p && p.nama || "").trim()},`);
+    b.push("");
+    b.push("Terima kasih, pembayaran Kakak sudah kami terima. Berikut kuitansinya.");
+    b.push("");
+    b.push("*KUITANSI " + v.nomor + "*");
+    b.push("Tanggal: " + tglPanjang(v.tanggal));
+    if (v.diterima_dari) b.push("Diterima dari: " + v.diterima_dari);
+    if (v.untuk_pembayaran) b.push("Untuk: " + v.untuk_pembayaran);
+    b.push("Jumlah: " + rp(v.jumlah));
+    const kata = terbilang(Number(v.jumlah) || 0);
+    if (kata) b.push("Terbilang: " + kata);
+    if (v.cara_bayar) b.push("Cara bayar: " + v.cara_bayar);
+    if (v.pendaftaran_nomor) b.push("No. registrasi: " + v.pendaftaran_nomor);
+    if (String(v.catatan || "").trim()) {
+      b.push("");
+      b.push(String(v.catatan).trim());
+    }
+    b.push("");
+    b.push("Simpan pesan ini sebagai bukti penerimaan pembayaran ya Kak. Bila Kakak memerlukan lembar kuitansi resmi ber-kop dan bertanda tangan, balas pesan ini.");
+    b.push("");
+    b.push("Salam,");
+    b.push("Akademia DEWAMEDIK \u2014 PT Dewa Medik Nusantara");
+    return b.join("\n");
+  }
+
+  /* Nomor WhatsApp tidak disimpan di tabel kuitansi \u2014 diambil saat
+     diklik dari pendaftaran yang nomornya tercatat di kuitansi ini.
+     Begitu peserta memperbaiki nomornya, yang dipakai ikut terbarui,
+     dan kuitansi lama pun tetap bisa dikirim. */
+  async function kirimWa(v) {
+    const kunci = v.id || v.nomor;
+    const nomorReg = String(v.pendaftaran_nomor || "").split(",")[0].trim();
+    if (!nomorReg) return beriTahu("Kuitansi ini belum terhubung ke nomor registrasi, jadi nomor WhatsApp-nya tidak bisa dicari. Buka Ubah lalu isi nomor registrasinya.");
+    setSibukWa(kunci);
+    const { data, error } = await SB.from("pendaftaran").select("nama,hp").eq("nomor", nomorReg).limit(1);
+    setSibukWa(null);
+    if (error) return beriTahu("Gagal mengambil data peserta: " + error.message);
+    const p = data && data[0];
+    if (!p) return beriTahu("Pendaftaran " + nomorReg + " tidak ditemukan. Periksa nomor registrasinya di Ubah.");
+    const angka = String(p.hp || "").replace(/[^0-9]/g, "");
+    if (angka.length < 10 || angka.length > 14) {
+      return beriTahu("Nomor WhatsApp " + (p.nama || nomorReg) + " tidak wajar (" + (angka || "kosong") + "). Perbaiki dulu di tab Pendaftar.");
+    }
+    window.open(waLink(p.hp, pesanKuitansi(v, p)), "_blank");
+  }
 
   async function muat() {
     const { data, error } = await SB.from("kuitansi").select("*").order("tanggal", { ascending: false });
@@ -8786,7 +8839,10 @@ function TabKuitansi({ beriTahu, peran }) {
     React.createElement("p", { className: "dm-hint", style: { marginBottom: 12 } },
       "Bukti bahwa uang sudah diterima — beda dengan invoice yang menagih sebelum bayar. ",
       "Kop, cap, dan tanda tangan sudah tetap. Pakai “Ambil dari pendaftar” agar nama, kelas, ",
-      "dan nominalnya terisi sendiri dari data peserta yang sudah terverifikasi."),
+      "dan nominalnya terisi sendiri dari data peserta yang sudah terverifikasi. ",
+      "\u201cKirim via WA\u201d membuka WhatsApp peserta dengan isi kuitansi sudah tertulis sebagai teks \u2014 ",
+      "nomornya diambil otomatis dari pendaftarannya. WhatsApp tidak bisa melampirkan berkas lewat tautan, ",
+      "jadi bila lembar PDF-nya juga perlu dikirim, unduh dulu lewat Cetak lalu lampirkan sendiri."),
 
     baris.length === 0
       ? React.createElement("p", { className: "dm-kosong" }, "Belum ada kuitansi.")
@@ -8816,6 +8872,11 @@ function TabKuitansi({ beriTahu, peran }) {
                     className: "dm-btn-ghost",
                     onClick: () => setPratinjau(v)
                   }, "Cetak"),
+                  React.createElement("button", {
+                    className: "dm-btn-ghost",
+                    disabled: sibukWa === (v.id || v.nomor),
+                    onClick: () => kirimWa(v)
+                  }, sibukWa === (v.id || v.nomor) ? "Menyiapkan\u2026" : "Kirim via WA"),
                   React.createElement("button", {
                     className: "dm-btn-ghost",
                     onClick: () => setEdit({ ...v, jumlah: Number(v.jumlah) || 0 })
@@ -9013,7 +9074,12 @@ function TabKuitansi({ beriTahu, peran }) {
               }
               setSibukPdf(false);
             }
-          }, sibukPdf ? "Menyiapkan…" : "Unduh PDF"),
+          }, sibukPdf ? "Menyiapkan\u2026" : "Unduh PDF"),
+          React.createElement("button", {
+            className: "dm-btn-line",
+            disabled: sibukWa === (pratinjau.id || pratinjau.nomor),
+            onClick: () => kirimWa(pratinjau)
+          }, sibukWa === (pratinjau.id || pratinjau.nomor) ? "Menyiapkan\u2026" : "Kirim via WA"),
           React.createElement("button", { className: "dm-btn-line", onClick: () => setPratinjau(null) }, "Tutup"))),
       React.createElement("div", { className: "dm-inv-kertas" },
         React.createElement(LembarKuitansi, { kw: pratinjau }))) : null

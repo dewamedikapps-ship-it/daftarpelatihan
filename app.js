@@ -8338,7 +8338,42 @@ async function unduhPdfBuktiDaftar(hs, st, dt) {
     y = k.paragraf(20, y, 172, "Pembayaran berikutnya ditransfer ke rekening resmi " + (st.rek_bank || "") + " " + st.rek_nomor + " a.n. " + (st.rek_atas_nama || KOP.atasNama) + ", lalu bukti transfernya diunggah lewat menu Pelunasan di portal pendaftaran.", { ukuran: 9.5 }) + 5;
   }
 
-  /* --- kaki --- */
+  /* --- ketentuan pendaftaran ---
+     Dicetak di bukti pendaftaran supaya peserta memegang ketentuannya
+     sendiri. Mencentang kotak di layar mudah dilupakan; berkas ini
+     tersimpan di perangkat peserta dan bisa ditunjukkan kembali bila
+     kemudian ada perselisihan. */
+  const KETENTUAN = [
+    ["Biaya tidak dapat dikembalikan.",
+     "Biaya yang sudah dibayarkan bersifat non-refundable, kecuali terjadi keadaan kahar (force majeure) \u2014 antara lain bencana alam, wabah penyakit, kerusuhan, atau kebijakan pemerintah yang menyebabkan pelatihan tidak dapat diselenggarakan, atau panitia mengubah tanggal pelaksanaan."],
+    ["Pendaftaran melekat pada satu kelas.",
+     "Pendaftaran tidak dapat dialihkan ke kelas, angkatan, atau peserta lain atas permintaan sendiri. Perpindahan hanya dimungkinkan atas persetujuan " + KOP.nama + " dan bukan merupakan hak peserta."],
+    ["Peserta wajib mengikuti seluruh ketentuan kelas.",
+     "Termasuk jadwal, tata tertib, penugasan, dan penilaian yang ditetapkan penyelenggara."],
+    ["Kehadiran menentukan kelulusan.",
+     "Peserta yang tidak mengikuti rangkaian pelatihan sesuai ketentuan kehadiran dinyatakan tidak lulus, sertifikat tidak diterbitkan, dan biaya tidak dikembalikan."]
+  ];
+  /* Tingginya dihitung lebih dulu: kalau tidak muat, seluruh blok pindah
+     ke halaman berikutnya \u2014 ketentuan tidak boleh terpotong separuh. */
+  const tinggiKetentuan = KETENTUAN.reduce(function (t, kt) {
+    return t + 4.2 + pecahBaris(kt[1], 165, { ukuran: 8.5 }).length * 3.6 + 3.5;
+  }, 7);
+  y += 4;
+  if (y + tinggiKetentuan > 266) { k.halamanBaru(); y = 24; }
+  k.teks(20, y, "KETENTUAN PENDAFTARAN", { ukuran: 9.5, tebal: true, renggang: 1, warna: NAVY });
+  y += 7;
+  KETENTUAN.forEach(function (kt, i) {
+    k.teks(21, y, (i + 1) + ".", { ukuran: 8.5, tebal: true, warna: NAVY });
+    k.teks(26, y, kt[0], { ukuran: 8.5, tebal: true });
+    y = k.paragraf(26, y + 4.2, 165, kt[1], { ukuran: 8.5, jarak: 3.6, warna: ABU }) + 3.5;
+  });
+  y += 2;
+
+  /* --- kaki ---
+     Kaki butuh sekitar 21 mm (garis + tiga baris 8pt). Pindah halaman
+     hanya kalau benar-benar tidak muat \u2014 kaki sendirian di halaman
+     kosong lebih buruk daripada halaman yang penuh. */
+  if (y + 21 > 287) { k.halamanBaru(); y = 24; }
   const yKaki = Math.max(y + 4, 200);
   k.garis(18, yKaki, 192, yKaki, 0.2, [0.78, 0.78, 0.78]);
   k.paragraf(18, yKaki + 5, 174,

@@ -5531,6 +5531,53 @@ function TabPendaftar({
     muat();
   }
 
+  /* Mencatat uang yang benar-benar sudah diterima, berapa pun jumlahnya.
+     "Tandai lunas" memaksa sisa jadi nol, jadi tidak bisa dipakai untuk
+     pembayaran sebagian \u2014 misalnya booking seat yang dibayar peserta
+     lewat mitra penyelenggara dan diserahkan ke DEWAMEDIK di luar portal.
+     Yang ditulis sama persis seperti tandaiLunas: jumlah_bayar, sisa_bayar,
+     dan satu baris jejak di catatan. */
+  async function catatPembayaran(r) {
+    const total = Number(r.total) || 0;
+    const sudah = Number(r.jumlah_bayar != null ? r.jumlah_bayar : 0) || 0;
+    const sisaKini = Number(r.sisa_bayar) || 0;
+    const jawab = window.prompt(
+      "Catat pembayaran yang SUDAH DITERIMA untuk " + r.nomor + " (" + r.nama + ").\n\n"
+      + "Total tagihan  : " + rp(total) + "\n"
+      + "Sudah tercatat : " + rp(sudah) + "\n"
+      + "Sisa sekarang  : " + rp(sisaKini) + "\n\n"
+      + "Isi nominal yang baru diterima (hanya angka):", "");
+    if (jawab === null) return;
+    const nominal = Number(String(jawab).replace(/[^0-9]/g, ""));
+    if (!(nominal > 0)) return beriTahu("Nominalnya belum diisi.");
+    if (nominal > sisaKini) {
+      return beriTahu("Nominal " + rp(nominal) + " melebihi sisa tagihan " + rp(sisaKini) + ". Periksa lagi angkanya.");
+    }
+    const asal = (window.prompt(
+      "Dari mana pembayaran ini diterima? Ditulis di catatan sebagai jejak.\n\n"
+      + "Contoh: transfer peserta, atau limpahan mitra penyelenggara.", "Transfer peserta") || "").trim();
+    const dibayarBaru = sudah + nominal;
+    const sisaBaru = Math.max(total - dibayarBaru, 0);
+    if (!window.confirm(
+      "Simpan pencatatan ini?\n\n"
+      + "Diterima   : " + rp(nominal) + (asal ? " (" + asal + ")" : "") + "\n"
+      + "Total dibayar menjadi : " + rp(dibayarBaru) + "\n"
+      + "Sisa tagihan menjadi  : " + rp(sisaBaru) + "\n\n"
+      + "Pastikan uangnya memang sudah masuk \u2014 pencatatan ini mengurangi tagihan peserta.")) return;
+    const tgl = new Date().toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric" });
+    const jejak = "Pembayaran " + rp(nominal) + " diterima " + tgl + (asal ? " \u2014 " + asal : "") + ". Sisa " + rp(sisaBaru) + ".";
+    const catatanBaru = ((r.catatan || "").trim() ? r.catatan.trim() + "\n" : "") + jejak;
+    const { error } = await SB.from("pendaftaran").update({
+      jumlah_bayar: dibayarBaru,
+      sisa_bayar: sisaBaru,
+      catatan: catatanBaru
+    }).eq("id", r.id);
+    if (error) return beriTahu("Gagal mencatat: " + error.message);
+    setDetail({ ...r, jumlah_bayar: dibayarBaru, sisa_bayar: sisaBaru, catatan: catatanBaru });
+    beriTahu(sisaBaru > 0 ? "Tercatat. Sisa tagihan " + rp(sisaBaru) + "." : "Tercatat. Pembayaran lunas.");
+    muat();
+  }
+
   async function tolakPelunasan(r) {
     const sebab = (window.prompt("Alasan menolak bukti pelunasan " + r.nomor + " (akan dilihat peserta):", "Dana belum masuk ke rekening") || "").trim();
     if (!sebab) return;
@@ -5991,7 +6038,12 @@ function TabPendaftar({
     className: "dm-btn",
     style: { marginTop: 8 },
     onClick: () => tandaiLunas(detail)
-  }, "Tandai lunas") : null, detail.tipe_bayar === "booking" && Number(detail.sisa_bayar) > 0 && detail.berkas_pelunasan && !detail.pelunasan_ditolak && peran !== "diklat" ? /*#__PURE__*/React.createElement("button", {
+  }, "Tandai lunas") : null, Number(detail.sisa_bayar) > 0 && peran !== "diklat" ? /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "dm-btn-line",
+    style: { marginTop: 8, marginLeft: 8 },
+    onClick: () => catatPembayaran(detail)
+  }, "Catat pembayaran") : null, detail.tipe_bayar === "booking" && Number(detail.sisa_bayar) > 0 && detail.berkas_pelunasan && !detail.pelunasan_ditolak && peran !== "diklat" ? /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "dm-btn-line",
     style: { marginTop: 8, marginLeft: 8 },
